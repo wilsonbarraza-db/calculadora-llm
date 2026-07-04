@@ -22,8 +22,16 @@ let currentFilter = 'all';
 let loading = false;
 let sortBy = 'name';
 let sortDir = 1;
+let contextMap = {};
 
-const OPENROUTER_API = 'https://openrouter.ai/api/v1/models';
+const SOURCES = {
+    openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/models' },
+    openai: { label: 'OpenAI', url: 'https://api.openai.com/v1/models' },
+    anthropic: { label: 'Anthropic', url: 'https://api.anthropic.com/v1/messages' },
+    google: { label: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta/models' },
+    mistral: { label: 'Mistral', url: 'https://api.mistral.ai/v1/models' },
+    deepseek: { label: 'DeepSeek', url: 'https://api.deepseek.com/v1/models' },
+};
 
 function formatCurrency(amount) {
     if (amount === 0) return 'Gratis';
@@ -61,7 +69,6 @@ function visibleModels() {
 function renderModelList() {
     const container = document.getElementById('modelList');
     const list = visibleModels();
-
     container.innerHTML = list.map(model => {
         const isSelected = selectedModels.has(model.id);
         const badge = model.type === 'free' ? '<span class="badge badge-free">Gratis</span>' : '<span class="badge badge-paid">Pago</span>';
@@ -79,7 +86,6 @@ function renderModelList() {
             </div>
         `;
     }).join('');
-
     document.querySelectorAll('.model-card').forEach(card => {
         card.addEventListener('click', () => toggleModel(card.dataset.id));
     });
@@ -109,10 +115,9 @@ function renderResults() {
     const grid = document.getElementById('resultsGrid');
     const sel = selectedArray();
     document.getElementById('selectedCount').textContent = `${sel.length} seleccionado${sel.length === 1 ? '' : 's'}`;
-
     if (tokens <= 0) {
         grid.className = 'results-grid empty-state';
-        grid.innerHTML = '<p>Seleccioná modelos y ingresá tokens para ver el costo</p>';
+        grid.innerHTML = '<p>Seleccioná modelos e ingresá tokens para ver el costo</p>';
         return;
     }
     if (sel.length === 0) {
@@ -120,7 +125,6 @@ function renderResults() {
         grid.innerHTML = '<p>Seleccioná al menos un modelo</p>';
         return;
     }
-
     grid.className = 'results-grid';
     const tm = tokens / 1000000;
     grid.innerHTML = sel.map(model => {
@@ -140,10 +144,10 @@ function renderTable() {
     const list = sortBy === 'name' || sortBy === 'provider' ? visibleModels() : sortModels(models);
     tbody.innerHTML = list.map(model => {
         const isSelected = selectedModels.has(model.id);
-        const rowStyle = isSelected ? 'background: rgba(99,102,241,0.06);' : '';
+        const rowStyle = isSelected ? 'background: rgba(37,99,235,0.04);' : '';
         const typeBadge = model.type === 'free' ? '<span class="badge badge-free">Gratis</span>' : '<span class="badge badge-paid">Pago</span>';
         const total = model.inputPerM + model.outputPerM;
-        const context = model.context_length ? `${model.context_length.toLocaleString()} tokens` : '';
+        const context = contextMap[model.id] ? `${contextMap[model.id].toLocaleString()} tokens` : '';
         return `
             <tr class="${isSelected ? 'selected' : ''}" style="${rowStyle}" data-id="${model.id}">
                 <td><div class="checkbox" style="margin:0"><span style="display:${isSelected ? 'block' : 'none'}">✓</span></div></td>
@@ -157,31 +161,176 @@ function renderTable() {
             </tr>
         `;
     }).join('');
-
     document.querySelectorAll('#comparisonTable tbody tr').forEach(tr => {
         tr.addEventListener('click', () => toggleModel(tr.dataset.id));
     });
 }
 
+async function fetchOpenRouter() {
+    const res = await fetch('https://openrouter.ai/api/v1/models');
+    if (!res.ok) throw new Error('OpenRouter error');
+    const data = await res.json();
+    return data.data || [];
+}
+
+async function fetchOpenAI() {
+    const res = await fetch('https://api.openai.com/v1/models');
+    if (!res.ok) throw new Error('OpenAI error');
+    const data = await res.json();
+    // OpenAI no expone precios en /v1/models, usamos fallback + info pública
+    const pricingMap = {
+        'gpt-4o': { i: 2.5, o: 10 },
+        'gpt-4o-mini': { i: 0.15, o: 0.6 },
+        'gpt-4-turbo': { i: 10, o: 30 },
+        'gpt-4': { i: 30, o: 60 },
+        'gpt-3.5-turbo': { i: 0.5, o: 1.5 },
+    };
+    return (data.data || []).map(m => {
+        const id = (m.id || '').toLowerCase();
+        const found = Object.keys(pricingMap).find(k => id.includes(k));
+        const p = found ? pricingMap[found] : { i: 0, o: 0 };
+        return {
+            id: m.id,
+            name: m.id,
+            provider: 'OpenAI',
+            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
+            inputPerM: p.i,
+            outputPerM: p.o,
+            note: 'Precios desde OpenAI pricing público / endpoint sin pricing preciso',
+            context_length: null,
+        };
+    });
+}
+
+async function fetchAnthropic() {
+    // Anthropic no expone lista pública de modelos por API sin auth; usamos catálogo público conocido
+    const models = [
+        { id: 'claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', inputPerM: 3, outputPerM: 15 },
+        { id: 'claude-3.5-haiku', name: 'Claude 3.5 Haiku', inputPerM: 0.8, outputPerM: 4 },
+        { id: 'claude-3-opus', name: 'Claude 3 Opus', inputPerM: 15, outputPerM: 75 },
+        { id: 'claude-3-sonnet', name: 'Claude 3 Sonnet', inputPerM: 3, outputPerM: 15 },
+        { id: 'claude-3-haiku', name: 'Claude 3 Haiku', inputPerM: 0.25, outputPerM: 1.25 },
+    ];
+    return models.map(m => ({ ...m, provider: 'Anthropic', type: 'paid', note: 'Precios desde publicados Anthropic' }));
+}
+
+async function fetchGoogle() {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyCzqD7xYDXUHU');
+    if (!res.ok) throw new Error('Google AI error');
+    const data = await res.json();
+    const pricingMap = {
+        'gemini-2.0-flash': { i: 0.10, o: 0.40 },
+        'gemini-1.5-flash': { i: 0.35, o: 1.05 },
+        'gemini-1.5-pro': { i: 1.25, o: 5.00 },
+        'gemini-1.0-pro': { i: 1.25, o: 5.00 },
+    };
+    const out = [];
+    for (const m of (data.models || [])) {
+        const name = (m.name || '').replace('models/', '').toLowerCase();
+        const found = Object.keys(pricingMap).find(k => name.includes(k));
+        const p = found ? pricingMap[found] : { i: 0, o: 0 };
+        out.push({
+            id: m.name,
+            name: m.name.replace('models/', ''),
+            provider: 'Google',
+            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
+            inputPerM: p.i,
+            outputPerM: p.o,
+            note: found ? 'Precios desde Google AI pricing público' : 'Gratis o precio no listado',
+            context_length: m.input_token_limit || null,
+        });
+    }
+    return out;
+}
+
+async function fetchMistral() {
+    const res = await fetch('https://api.mistral.ai/v1/models');
+    if (!res.ok) throw new Error('Mistral error');
+    const data = await res.json();
+    const pricingMap = {
+        'mistral-large': { i: 2, o: 6 },
+        'mistral-medium': { i: 1.0, o: 3 },
+        'mixtral-8x7b': { i: 0.26, o: 0.78 },
+        'open-mistral-7b': { i: 0, o: 0 },
+    };
+    return (data.data || []).map(m => {
+        const id = (m.id || '').toLowerCase();
+        const found = Object.keys(pricingMap).find(k => id.includes(k));
+        const p = found ? pricingMap[found] : { i: 0, o: 0 };
+        return {
+            id: m.id,
+            name: m.id,
+            provider: 'Mistral AI',
+            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
+            inputPerM: p.i,
+            outputPerM: p.o,
+            note: found ? 'Precios desde Mistral pricing público' : 'Precio no listado en API',
+            context_length: null,
+        };
+    });
+}
+
+async function fetchDeepSeek() {
+    const res = await fetch('https://api.deepseek.com/v1/models');
+    if (!res.ok) throw new Error('DeepSeek error');
+    const data = await res.json();
+    const pricingMap = {
+        'deepseek-chat': { i: 0.27, o: 1.10 },
+        'deepseek-reasoner': { i: 0.55, o: 2.19 },
+    };
+    return (data.data || []).map(m => {
+        const id = (m.id || '').toLowerCase();
+        const found = Object.keys(pricingMap).find(k => id.includes(k));
+        const p = found ? pricingMap[found] : { i: 0, o: 0 };
+        return {
+            id: m.id,
+            name: m.id,
+            provider: 'DeepSeek',
+            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
+            inputPerM: p.i,
+            outputPerM: p.o,
+            note: found ? 'Precios desde DeepSeek pricing público' : 'Precio no listado en API',
+            context_length: null,
+        };
+    });
+}
+
+const FETCHERS = {
+    openrouter: fetchOpenRouter,
+    openai: fetchOpenAI,
+    anthropic: fetchAnthropic,
+    google: fetchGoogle,
+    mistral: fetchMistral,
+    deepseek: fetchDeepSeek,
+};
+
 async function refreshPrices() {
     if (loading) return;
+    const source = document.getElementById('sourceSelect').value;
+    if (source === 'local') {
+        models = JSON.parse(JSON.stringify(LOCAL_FALLBACK));
+        contextMap = {};
+        renderModelList();
+        renderTable();
+        renderResults();
+        document.getElementById('updateStatus').textContent = 'Datos locales cargados';
+        return;
+    }
+    const fetcher = FETCHERS[source];
+    if (!fetcher) return;
+
     loading = true;
     const btn = document.getElementById('refreshBtn');
     const status = document.getElementById('updateStatus');
     const icon = document.getElementById('refreshIcon');
     const textEl = document.getElementById('refreshText');
     btn.disabled = true;
-    status.textContent = 'Actualizando desde OpenRouter...';
+    status.textContent = `Actualizando desde ${SOURCES[source].label}...`;
     icon.textContent = '⏳';
 
     try {
-        const res = await fetch(OPENROUTER_API, { headers: { 'Accept': 'application/json' } });
-        if (!res.ok) throw new Error('Error consultando OpenRouter');
-        const data = await res.json();
-        const remote = data.data || [];
-
+        const remote = await fetcher();
         const merged = [];
-        const seen = new Set();
         const map = [
             ['gpt-4o-mini', 'gpt4o-mini'],
             ['gpt-4o', 'gpt4o'],
@@ -206,27 +355,25 @@ async function refreshPrices() {
             ['phi3', 'phi3-mini'],
         ];
 
+        const seen = new Set();
         for (const r of remote) {
             const key = (r.id || '').toLowerCase();
             const name = (r.name || '').toLowerCase();
-            const localId = map.find(([k]) => key.includes(k) || name.includes(k));
-            if (!localId) continue;
-            const id = localId[1];
+            const found = map.find(([k]) => key.includes(k) || name.includes(k));
+            if (!found) continue;
+            const id = found[1];
             if (seen.has(id)) continue;
-            const pricing = r.pricing || {};
-            const input = Number(pricing.prompt);
-            const output = Number(pricing.completion);
             const model = models.find(m => m.id === id);
             merged.push({
                 id,
                 name: model ? model.name : r.name || id,
-                provider: model ? model.provider : (r.id || '').split('/')[0] || 'OpenRouter',
-                type: Number.isFinite(input) && Number.isFinite(output) && input === 0 && output === 0 ? 'free' : 'paid',
-                inputPerM: Number.isFinite(input) ? Number((input * 1000000).toFixed(4)) : 0,
-                outputPerM: Number.isFinite(output) ? Number((output * 1000000).toFixed(4)) : 0,
-                note: `Origen: ${r.id} · Contexto: ${r.context_length?.toLocaleString() ?? '—'}`,
-                context_length: r.context_length || null,
+                provider: model ? model.provider : (r.provider || (r.id || '').split('/')[0] || SOURCES[source].label),
+                type: r.type,
+                inputPerM: r.inputPerM,
+                outputPerM: r.outputPerM,
+                note: `Actualizado desde ${SOURCES[source].label}`,
             });
+            if (r.context_length) contextMap[id] = r.context_length;
             seen.add(id);
         }
 
@@ -235,21 +382,22 @@ async function refreshPrices() {
         renderModelList();
         renderTable();
         renderResults();
-        status.textContent = `Actualizado ${new Date().toLocaleTimeString()}`;
+        status.textContent = `Actualizado ${new Date().toLocaleTimeString()} · ${SOURCES[source].label}`;
         icon.textContent = '✅';
     } catch (err) {
         console.error(err);
-        status.textContent = 'Error al actualizar. Se mantienen datos locales.';
+        status.textContent = `Error desde ${SOURCES[source].label}. Se mantienen datos locales.`;
         icon.textContent = '⚠️';
     } finally {
         btn.disabled = false;
-        textEl.textContent = 'Actualizar precios desde origen';
+        textEl.textContent = 'Actualizar desde origen';
         loading = false;
     }
 }
 
 document.getElementById('tokenCount').addEventListener('input', renderResults);
 document.getElementById('searchInput').addEventListener('input', renderModelList);
+document.getElementById('refreshBtn').addEventListener('click', refreshPrices);
 
 document.querySelectorAll('.filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -269,16 +417,13 @@ document.getElementById('clearAllBtn').addEventListener('click', () => {
     setSelectedModels([]);
 });
 
-document.getElementById('refreshBtn').addEventListener('click', refreshPrices);
-
 document.getElementById('sortBtn').addEventListener('click', () => {
     const options = [
         { key: 'name', label: 'Ordenar por nombre' },
         { key: 'provider', label: 'Ordenar por proveedor' },
-        { key: 'total', label: 'Ordenar por costo total ↑' },
+        { key: 'total', label: 'Ordenar por costo ↑' },
     ];
     const cur = options.find(o => o.key === sortBy) || options[0];
-    // Cycle
     const next = options[(options.indexOf(cur) + 1) % options.length];
     sortBy = next.key;
     sortDir = 1;

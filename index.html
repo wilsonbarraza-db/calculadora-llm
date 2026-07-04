@@ -9,20 +9,31 @@
 <body>
     <div class="container">
         <header>
-            <h1>🧮 Calculadora LLM</h1>
+            <h1>🧮 Calculadora <span>LLM</span></h1>
             <p class="subtitle">Compará y calculá el costo de tokens entre modelos gratuitos y pagados</p>
         </header>
 
         <div class="toolbar">
+            <div class="source-select">
+                <label for="sourceSelect">Fuente:</label>
+                <select id="sourceSelect">
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="anthropic">Anthropic</option>
+                    <option value="google">Google</option>
+                    <option value="mistral">Mistral</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="local">Solo datos locales</option>
+                </select>
+            </div>
             <button id="refreshBtn" class="btn btn-primary">
                 <span id="refreshIcon">🔄</span>
-                <span id="refreshText">Actualizar precios desde origen</span>
+                <span id="refreshText">Actualizar desde origen</span>
             </button>
             <span id="updateStatus" class="status-text"></span>
         </div>
 
         <div class="layout">
-            <!-- Sidebar: selector -->
             <aside class="sidebar">
                 <div class="sidebar-header">
                     <label>Modelos</label>
@@ -43,7 +54,6 @@
                 </div>
             </aside>
 
-            <!-- Main: calculadora + tabla -->
             <main class="main-content">
                 <section class="calculator-section">
                     <div class="input-group">
@@ -61,7 +71,7 @@
                     <div class="results-section">
                         <h3>Resultados</h3>
                         <div id="resultsGrid" class="results-grid empty-state">
-                            <p>Seleccioná modelos y ingresá tokens para ver el costo</p>
+                            <p>Seleccioná modelos e ingresá tokens para ver el costo</p>
                         </div>
                     </div>
                 </section>
@@ -70,7 +80,7 @@
                     <div class="section-header">
                         <h3>📊 Comparativa</h3>
                         <div class="table-actions">
-                            <button id="sortBtn" class="btn btn-ghost">Ordenar por costo ↑</button>
+                            <button id="sortBtn" class="btn btn-ghost">Ordenar por nombre</button>
                         </div>
                     </div>
                     <div class="table-wrapper">
@@ -96,7 +106,7 @@
         </div>
 
         <footer>
-            <p>Fuente: OpenRouter API · Precios referenciales · Desarrollado por Goya</p>
+            <p>Fuente seleccionable · Precios referenciales · Desarrollado por Goya</p>
         </footer>
     </div>
 
