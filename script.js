@@ -1,101 +1,166 @@
 const LOCAL_FALLBACK = [
-    { id: 'gpt4o-mini', name: 'GPT-4o mini', provider: 'OpenAI', type: 'paid', inputPerM: 0.15, outputPerM: 0.60, note: 'Datos locales' },
-    { id: 'claude-haiku', name: 'Claude 3 Haiku', provider: 'Anthropic', type: 'paid', inputPerM: 0.25, outputPerM: 1.25, note: 'Datos locales' },
-    { id: 'gemini-flash', name: 'Gemini Flash', provider: 'Google', type: 'free', inputPerM: 0.35, outputPerM: 1.05, note: 'Datos locales' },
-    { id: 'llama3-8b', name: 'Llama 3 8B', provider: 'Meta', type: 'free', inputPerM: 0, outputPerM: 0, note: 'Local/OS' },
-    { id: 'mistral-7b', name: 'Mistral 7B', provider: 'Mistral AI', type: 'free', inputPerM: 0, outputPerM: 0, note: 'Local/OS' },
-    { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', provider: 'Google', type: 'free', inputPerM: 0.35, outputPerM: 1.05, note: 'Datos locales' },
-    { id: 'gpt4o', name: 'GPT-4o', provider: 'OpenAI', type: 'paid', inputPerM: 2.50, outputPerM: 10.00, note: 'Datos locales' },
-    { id: 'gpt4-turbo', name: 'GPT-4 Turbo', provider: 'OpenAI', type: 'paid', inputPerM: 10.00, outputPerM: 30.00, note: 'Datos locales' },
-    { id: 'claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', provider: 'Anthropic', type: 'paid', inputPerM: 3.00, outputPerM: 15.00, note: 'Datos locales' },
-    { id: 'claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic', type: 'paid', inputPerM: 15.00, outputPerM: 75.00, note: 'Datos locales' },
-    { id: 'gemini-pro', name: 'Gemini Pro', provider: 'Google', type: 'paid', inputPerM: 1.25, outputPerM: 5.00, note: 'Datos locales' },
-    { id: 'deepseek-v2', name: 'DeepSeek V2', provider: 'DeepSeek', type: 'paid', inputPerM: 0.55, outputPerM: 2.19, note: 'Datos locales' },
-    { id: 'llama3-70b', name: 'Llama 3 70B', provider: 'Meta', type: 'paid', inputPerM: 0.80, outputPerM: 2.40, note: 'Datos locales' },
-    { id: 'qwen2-7b', name: 'Qwen2 7B', provider: 'Alibaba', type: 'free', inputPerM: 0, outputPerM: 0, note: 'Local/OS' },
-    { id: 'phi3-mini', name: 'Phi-3 Mini', provider: 'Microsoft', type: 'free', inputPerM: 0, outputPerM: 0, note: 'Local/OS' },
+    { id: 'gpt4o-mini', name: 'GPT-4o mini', provider: 'OpenAI', type: 'paid', inputPerM: 0.15, outputPerM: 0.6 },
+    { id: 'claude-haiku', name: 'Claude 3 Haiku', provider: 'Anthropic', type: 'paid', inputPerM: 0.25, outputPerM: 1.25 },
+    { id: 'gemini-flash', name: 'Gemini Flash', provider: 'Google', type: 'free', inputPerM: 0.35, outputPerM: 1.05 },
+    { id: 'llama3-8b', name: 'Llama 3 8B', provider: 'Meta', type: 'free', inputPerM: 0, outputPerM: 0 },
+    { id: 'mistral-7b', name: 'Mistral 7B', provider: 'Mistral AI', type: 'free', inputPerM: 0, outputPerM: 0 },
+    { id: 'gemini-15-flash', name: 'Gemini 1.5 Flash', provider: 'Google', type: 'free', inputPerM: 0.35, outputPerM: 1.05 },
+    { id: 'gpt4o', name: 'GPT-4o', provider: 'OpenAI', type: 'paid', inputPerM: 2.5, outputPerM: 10 },
+    { id: 'gpt4-turbo', name: 'GPT-4 Turbo', provider: 'OpenAI', type: 'paid', inputPerM: 10, outputPerM: 30 },
+    { id: 'claude-35-sonnet', name: 'Claude 3.5 Sonnet', provider: 'Anthropic', type: 'paid', inputPerM: 3, outputPerM: 15 },
+    { id: 'claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic', type: 'paid', inputPerM: 15, outputPerM: 75 },
+    { id: 'gemini-pro', name: 'Gemini Pro', provider: 'Google', type: 'paid', inputPerM: 1.25, outputPerM: 5 },
+    { id: 'deepseek-v2', name: 'DeepSeek V2', provider: 'DeepSeek', type: 'paid', inputPerM: 0.55, outputPerM: 2.19 },
+    { id: 'llama3-70b', name: 'Llama 3 70B', provider: 'Meta', type: 'paid', inputPerM: 0.8, outputPerM: 2.4 },
+    { id: 'qwen2-7b', name: 'Qwen2 7B', provider: 'Alibaba', type: 'free', inputPerM: 0, outputPerM: 0 },
+    { id: 'phi3-mini', name: 'Phi-3 Mini', provider: 'Microsoft', type: 'free', inputPerM: 0, outputPerM: 0 },
 ];
 
-let models = [...LOCAL_FALLBACK];
+let models = JSON.parse(JSON.stringify(LOCAL_FALLBACK));
 let selectedModels = new Set();
 let currentFilter = 'all';
-let lastUpdated = null;
 let loading = false;
+let sortBy = 'name';
+let sortDir = 1;
 
 const OPENROUTER_API = 'https://openrouter.ai/api/v1/models';
 
-async function fetchRemoteModels() {
-    const res = await fetch(OPENROUTER_API);
-    if (!res.ok) throw new Error('Error consultando OpenRouter');
-    const data = await res.json();
-    return data.data || [];
+function formatCurrency(amount) {
+    if (amount === 0) return 'Gratis';
+    return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'USD' }).format(amount);
 }
 
-function bestMatchId(remote) {
-    const key = (remote.id || '').toLowerCase();
-    const name = (remote.name || '').toLowerCase();
-    const map = [
-        ['gpt-4o-mini', 'gpt4o-mini'],
-        ['gpt-4o', 'gpt4o'],
-        ['gpt-4-turbo', 'gpt4-turbo'],
-        ['claude-3.5-sonnet', 'claude-3.5-sonnet'],
-        ['claude-3-sonnet', 'claude-3.5-sonnet'],
-        ['claude-3-haiku', 'claude-haiku'],
-        ['claude-3-opus', 'claude-3-opus'],
-        ['gemini-2.0-flash', 'gemini-flash'],
-        ['gemini-1.5-flash', 'gemini-1.5-flash'],
-        ['gemini-pro', 'gemini-pro'],
-        ['deepseek-v2.5', 'deepseek-v2'],
-        ['deepseek-v2', 'deepseek-v2'],
-        ['llama-3.1-8b', 'llama3-8b'],
-        ['llama-3.1-70b', 'llama3-70b'],
-        ['llama-3-8b', 'llama3-8b'],
-        ['llama-3-70b', 'llama3-70b'],
-        ['mistral-7b', 'mistral-7b'],
-        ['mixtral-8x7b', 'mistral-7b'],
-        ['qwen2-7b', 'qwen2-7b'],
-        ['qwen2.5-7b', 'qwen2-7b'],
-        ['phi-3', 'phi3-mini'],
-        ['phi3', 'phi3-mini'],
-    ];
-    for (const [needle, localId] of map) {
-        if (key.includes(needle) || name.includes(needle)) return localId;
+function formatTokens(num) {
+    if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+    return num.toString();
+}
+
+function sortModels(list) {
+    const key = sortBy;
+    const dir = sortDir;
+    return [...list].sort((a, b) => {
+        let av = key === 'input' ? a.inputPerM : key === 'output' ? a.outputPerM : key === 'total' ? (a.inputPerM + a.outputPerM) : (a[key] || '').toString().toLowerCase();
+        let bv = key === 'input' ? b.inputPerM : key === 'output' ? b.outputPerM : key === 'total' ? (b.inputPerM + b.outputPerM) : (b[key] || '').toString().toLowerCase();
+        if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+        return av.localeCompare(bv) * dir;
+    });
+}
+
+function visibleModels() {
+    const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+    const list = models.filter(m => {
+        const matches = currentFilter === 'all' || m.type === currentFilter;
+        if (!query) return matches;
+        const hay = `${m.name} ${m.provider}`.toLowerCase();
+        return matches && hay.includes(query);
+    });
+    return sortModels(list);
+}
+
+function renderModelList() {
+    const container = document.getElementById('modelList');
+    const list = visibleModels();
+
+    container.innerHTML = list.map(model => {
+        const isSelected = selectedModels.has(model.id);
+        const badge = model.type === 'free' ? '<span class="badge badge-free">Gratis</span>' : '<span class="badge badge-paid">Pago</span>';
+        const pricing = (model.inputPerM || model.outputPerM) ? `<div class="model-pricing">Input ${formatCurrency(model.inputPerM)} · Output ${formatCurrency(model.outputPerM)}</div>` : '';
+        const meta = model.note ? `<div class="meta">${model.note}</div>` : '';
+        return `
+            <div class="model-card ${isSelected ? 'selected' : ''}" data-id="${model.id}" role="button" aria-pressed="${isSelected}">
+                <div class="checkbox"><span></span></div>
+                <div class="model-info">
+                    <h4>${model.name} ${badge}</h4>
+                    <span class="provider">${model.provider}</span>
+                    ${meta}
+                </div>
+                ${pricing}
+            </div>
+        `;
+    }).join('');
+
+    document.querySelectorAll('.model-card').forEach(card => {
+        card.addEventListener('click', () => toggleModel(card.dataset.id));
+    });
+}
+
+function toggleModel(id) {
+    if (selectedModels.has(id)) selectedModels.delete(id);
+    else selectedModels.add(id);
+    renderModelList();
+    renderResults();
+    renderTable();
+}
+
+function setSelectedModels(ids) {
+    selectedModels = new Set(ids);
+    renderModelList();
+    renderResults();
+    renderTable();
+}
+
+function selectedArray() {
+    return models.filter(m => selectedModels.has(m.id));
+}
+
+function renderResults() {
+    const tokens = parseInt(document.getElementById('tokenCount').value) || 0;
+    const grid = document.getElementById('resultsGrid');
+    const sel = selectedArray();
+    document.getElementById('selectedCount').textContent = `${sel.length} seleccionado${sel.length === 1 ? '' : 's'}`;
+
+    if (tokens <= 0) {
+        grid.className = 'results-grid empty-state';
+        grid.innerHTML = '<p>Seleccioná modelos y ingresá tokens para ver el costo</p>';
+        return;
     }
-    return null;
-}
-
-function normalizeType(remote) {
-    const key = (remote.id || '').toLowerCase();
-    if (key.includes('free') || remote.pricing?.prompt === '0' && remote.pricing?.completion === '0') return 'free';
-    return 'paid';
-}
-
-function mergeRemote(remote) {
-    const pricing = remote.pricing || {};
-    const input = Number(pricing.prompt || 0);
-    const output = Number(pricing.completion || 0);
-    const localId = bestMatchId(remote);
-    const type = normalizeType(remote);
-    const sourceNote = remote.id ? `Origen: ${remote.id}` : 'Origen API';
-    const contextWindow = remote.context_length ? `Contexto: ${remote.context_length} tokens` : '';
-
-    const item = {
-        id: localId || (remote.id || remote.name || 'model-' + Math.random().toString(36).slice(2, 8)),
-        name: remote.name || 'Modelo remoto',
-        provider: (remote.id || '').split('/')[0] || 'OpenRouter',
-        type,
-        inputPerM: Number.isFinite(input) ? Number((input * 1000000).toFixed(4)) : 0,
-        outputPerM: Number.isFinite(output) ? Number((output * 1000000).toFixed(4)) : 0,
-        note: [sourceNote, contextWindow].filter(Boolean).join(' · '),
-    };
-    if (localId) {
-        const local = models.find(m => m.id === localId);
-        if (local) {
-            item.name = local.name;
-            item.provider = local.provider;
-        }
+    if (sel.length === 0) {
+        grid.className = 'results-grid empty-state';
+        grid.innerHTML = '<p>Seleccioná al menos un modelo</p>';
+        return;
     }
-    return item;
+
+    grid.className = 'results-grid';
+    const tm = tokens / 1000000;
+    grid.innerHTML = sel.map(model => {
+        const total = model.inputPerM * tm + model.outputPerM * tm;
+        return `
+            <div class="result-card">
+                <div class="model-name">${model.name}</div>
+                <div class="cost">${formatCurrency(total)}</div>
+                <div class="cost-label">por ${formatTokens(tokens)} tokens</div>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderTable() {
+    const tbody = document.querySelector('#comparisonTable tbody');
+    const list = sortBy === 'name' || sortBy === 'provider' ? visibleModels() : sortModels(models);
+    tbody.innerHTML = list.map(model => {
+        const isSelected = selectedModels.has(model.id);
+        const rowStyle = isSelected ? 'background: rgba(99,102,241,0.06);' : '';
+        const typeBadge = model.type === 'free' ? '<span class="badge badge-free">Gratis</span>' : '<span class="badge badge-paid">Pago</span>';
+        const total = model.inputPerM + model.outputPerM;
+        const context = model.context_length ? `${model.context_length.toLocaleString()} tokens` : '';
+        return `
+            <tr class="${isSelected ? 'selected' : ''}" style="${rowStyle}" data-id="${model.id}">
+                <td><div class="checkbox" style="margin:0"><span style="display:${isSelected ? 'block' : 'none'}">✓</span></div></td>
+                <td><strong>${model.name}</strong></td>
+                <td>${model.provider}</td>
+                <td>${typeBadge}</td>
+                <td>${model.inputPerM === 0 ? 'Gratis' : formatCurrency(model.inputPerM) + '/M'}</td>
+                <td>${model.outputPerM === 0 ? 'Gratis' : formatCurrency(model.outputPerM) + '/M'}</td>
+                <td><strong>${total === 0 ? 'Gratis' : formatCurrency(total) + '/M'}</strong></td>
+                <td>${context}</td>
+            </tr>
+        `;
+    }).join('');
+
+    document.querySelectorAll('#comparisonTable tbody tr').forEach(tr => {
+        tr.addEventListener('click', () => toggleModel(tr.dataset.id));
+    });
 }
 
 async function refreshPrices() {
@@ -110,157 +175,81 @@ async function refreshPrices() {
     icon.textContent = '⏳';
 
     try {
-        const remote = await fetchRemoteModels();
+        const res = await fetch(OPENROUTER_API, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) throw new Error('Error consultando OpenRouter');
+        const data = await res.json();
+        const remote = data.data || [];
+
         const merged = [];
+        const seen = new Set();
+        const map = [
+            ['gpt-4o-mini', 'gpt4o-mini'],
+            ['gpt-4o', 'gpt4o'],
+            ['gpt-4-turbo', 'gpt4-turbo'],
+            ['claude-3.5-sonnet', 'claude-35-sonnet'],
+            ['claude-3-sonnet', 'claude-35-sonnet'],
+            ['claude-3-haiku', 'claude-haiku'],
+            ['claude-3-opus', 'claude-3-opus'],
+            ['gemini-2.0-flash', 'gemini-flash'],
+            ['gemini-1.5-flash', 'gemini-15-flash'],
+            ['gemini-pro', 'gemini-pro'],
+            ['deepseek-v2.5', 'deepseek-v2'],
+            ['deepseek-v2', 'deepseek-v2'],
+            ['llama-3.1-8b', 'llama3-8b'],
+            ['llama-3.1-70b', 'llama3-70b'],
+            ['llama-3-8b', 'llama3-8b'],
+            ['llama-3-70b', 'llama3-70b'],
+            ['mixtral-8x7b', 'mistral-7b'],
+            ['qwen2-7b', 'qwen2-7b'],
+            ['qwen2.5-7b', 'qwen2-7b'],
+            ['phi-3', 'phi3-mini'],
+            ['phi3', 'phi3-mini'],
+        ];
 
-        // Models matched by id first
-        const used = new Set();
         for (const r of remote) {
-            const localId = bestMatchId(r);
-            if (localId) {
-                merged.push(mergeRemote(r));
-                used.add(localId);
-            }
+            const key = (r.id || '').toLowerCase();
+            const name = (r.name || '').toLowerCase();
+            const localId = map.find(([k]) => key.includes(k) || name.includes(k));
+            if (!localId) continue;
+            const id = localId[1];
+            if (seen.has(id)) continue;
+            const pricing = r.pricing || {};
+            const input = Number(pricing.prompt);
+            const output = Number(pricing.completion);
+            const model = models.find(m => m.id === id);
+            merged.push({
+                id,
+                name: model ? model.name : r.name || id,
+                provider: model ? model.provider : (r.id || '').split('/')[0] || 'OpenRouter',
+                type: Number.isFinite(input) && Number.isFinite(output) && input === 0 && output === 0 ? 'free' : 'paid',
+                inputPerM: Number.isFinite(input) ? Number((input * 1000000).toFixed(4)) : 0,
+                outputPerM: Number.isFinite(output) ? Number((output * 1000000).toFixed(4)) : 0,
+                note: `Origen: ${r.id} · Contexto: ${r.context_length?.toLocaleString() ?? '—'}`,
+                context_length: r.context_length || null,
+            });
+            seen.add(id);
         }
 
-        // Models not matched but valid
-        const fallbackIds = new Set(['qwen2-7b', 'phi3-mini']);
-        for (const r of remote) {
-            const localId = bestMatchId(r);
-            if (!localId && !fallbackIds.has(r.id)) {
-                const item = mergeRemote(r);
-                if (item.inputPerM > 0 || item.outputPerM > 0) merged.push(item);
-            }
-        }
-
-        // Keep unmatched local fallbacks
-        for (const m of models) {
-            if (!merged.find(x => x.id === m.id)) merged.push(m);
-        }
-
+        for (const m of models) if (!seen.has(m.id)) merged.push(m);
         models = merged;
-        lastUpdated = new Date();
-        status.textContent = `Actualizado ${lastUpdated.toLocaleTimeString()}`;
-        icon.textContent = '✅';
         renderModelList();
         renderTable();
+        renderResults();
+        status.textContent = `Actualizado ${new Date().toLocaleTimeString()}`;
+        icon.textContent = '✅';
     } catch (err) {
         console.error(err);
         status.textContent = 'Error al actualizar. Se mantienen datos locales.';
         icon.textContent = '⚠️';
     } finally {
         btn.disabled = false;
+        textEl.textContent = 'Actualizar precios desde origen';
         loading = false;
-        textEl.textContent = 'Actualizar precios';
     }
 }
 
-function formatCurrency(amount) {
-    if (amount === 0) return 'Gratis';
-    return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'USD' }).format(amount);
-}
-
-function formatTokens(num) {
-    if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
-    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
-    return num.toString();
-}
-
-function renderModelList() {
-    const container = document.getElementById('modelList');
-    const filtered = currentFilter === 'all' ? models : models.filter(m => m.type === currentFilter);
-
-    container.innerHTML = filtered.map(model => {
-        const isSelected = selectedModels.has(model.id);
-        const badge = model.type === 'free' ? '<span class="badge badge-free">Gratis</span>' : '<span class="badge badge-paid">Pago</span>';
-        const meta = model.note ? `<div class="meta">${model.note}</div>` : '';
-        return `
-            <div class="model-card ${isSelected ? 'selected' : ''}" data-id="${model.id}">
-                <div class="checkbox"></div>
-                <div class="model-info">
-                    <h4>${model.name} ${badge}</h4>
-                    <span class="provider">${model.provider}</span>
-                    ${meta}
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    document.querySelectorAll('.model-card').forEach(card => {
-        card.addEventListener('click', () => {
-            const id = card.dataset.id;
-            if (selectedModels.has(id)) {
-                selectedModels.delete(id);
-                card.classList.remove('selected');
-            } else {
-                selectedModels.add(id);
-                card.classList.add('selected');
-            }
-            calculateCosts();
-            renderTable();
-        });
-    });
-}
-
-function calculateCosts() {
-    const tokens = parseInt(document.getElementById('tokenCount').value) || 0;
-    const resultsGrid = document.getElementById('resultsGrid');
-
-    if (tokens <= 0) {
-        resultsGrid.innerHTML = '<p class="empty">Ingresá una cantidad de tokens para ver los costos</p>';
-        return;
-    }
-
-    const selected = models.filter(m => selectedModels.has(m.id));
-    if (selected.length === 0) {
-        resultsGrid.innerHTML = '<p class="empty">Seleccioná al menos un modelo</p>';
-        return;
-    }
-
-    const tokensInMillions = tokens / 1000000;
-    resultsGrid.innerHTML = selected.map(model => {
-        const inputCost = model.inputPerM * tokensInMillions;
-        const outputCost = model.outputPerM * tokensInMillions;
-        const totalCost = inputCost + outputCost;
-
-        return `
-            <div class="result-card">
-                <div class="model-name">${model.name}</div>
-                <div class="cost">${formatCurrency(totalCost)}</div>
-                <div class="cost-label">por ${formatTokens(tokens)} tokens</div>
-            </div>
-        `;
-    }).join('');
-}
-
-function renderTable() {
-    const tbody = document.querySelector('#comparisonTable tbody');
-    tbody.innerHTML = models.map(model => {
-        const isSelected = selectedModels.has(model.id);
-        const rowStyle = isSelected ? 'background: rgba(99, 102, 241, 0.05);' : '';
-        const typeBadge = model.type === 'free' ? '<span class="badge badge-free">Gratis</span>' : '<span class="badge badge-paid">Pago</span>';
-
-        return `
-            <tr style="${rowStyle}">
-                <td><strong>${model.name}</strong></td>
-                <td>${typeBadge}</td>
-                <td>${model.provider}</td>
-                <td>${model.inputPerM === 0 ? 'Gratis' : formatCurrency(model.inputPerM) + '/M'}</td>
-                <td>${model.outputPerM === 0 ? 'Gratis' : formatCurrency(model.outputPerM) + '/M'}</td>
-                <td><strong>${model.inputPerM === 0 && model.outputPerM === 0 ? 'Gratis' : 'Desde ' + formatCurrency(Math.min(model.inputPerM, model.outputPerM === 0 ? Infinity : model.outputPerM)) + '/M'}</strong></td>
-            </tr>
-        `;
-    }).join('');
-}
-
-document.getElementById('tokenCount').addEventListener('input', calculateCosts);
-
-document.querySelectorAll('.input-actions .btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        document.getElementById('tokenCount').value = btn.dataset.slider * 1000000;
-        calculateCosts();
-    });
-});
+document.getElementById('tokenCount').addEventListener('input', renderResults);
+document.getElementById('searchInput').addEventListener('input', renderModelList);
 
 document.querySelectorAll('.filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -271,7 +260,43 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
     });
 });
 
+document.getElementById('selectAllBtn').addEventListener('click', () => {
+    const ids = visibleModels().map(m => m.id);
+    setSelectedModels(ids);
+});
+
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+    setSelectedModels([]);
+});
+
 document.getElementById('refreshBtn').addEventListener('click', refreshPrices);
+
+document.getElementById('sortBtn').addEventListener('click', () => {
+    const options = [
+        { key: 'name', label: 'Ordenar por nombre' },
+        { key: 'provider', label: 'Ordenar por proveedor' },
+        { key: 'total', label: 'Ordenar por costo total ↑' },
+    ];
+    const cur = options.find(o => o.key === sortBy) || options[0];
+    // Cycle
+    const next = options[(options.indexOf(cur) + 1) % options.length];
+    sortBy = next.key;
+    sortDir = 1;
+    document.getElementById('sortBtn').textContent = next.label;
+    renderModelList();
+    renderTable();
+});
+
+document.querySelectorAll('#comparisonTable th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortBy === key) sortDir *= -1;
+        else { sortBy = key; sortDir = 1; }
+        renderModelList();
+        renderTable();
+    });
+});
 
 renderModelList();
 renderTable();
+renderResults();
