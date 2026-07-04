@@ -13,6 +13,14 @@
             <p class="subtitle">Compará y calculá el costo de tokens entre modelos gratuitos y pagados</p>
         </header>
 
+        <div class="toolbar">
+            <button id="refreshBtn" class="btn btn-primary">
+                <span id="refreshIcon">🔄</span>
+                <span id="refreshText">Actualizar precios</span>
+            </button>
+            <span id="updateStatus" class="status-text"></span>
+        </div>
+
         <div class="main-content">
             <!-- Calculadora -->
             <section class="calculator-section">
@@ -66,8 +74,8 @@
         </div>
 
         <footer>
-            <p>💡 Los precios son referenciales y pueden variar. Verificar en la fuente oficial.</p>
-            <p class="small">Desarrollado por Goya · Proyecto calculadora-llm</p>
+            <p>💡 Los precios son referenciales y pueden variar. Actualizá desde el origen con el botón superior.</p>
+            <p class="small">Fuente: OpenRouter API · Desarrollado por Goya · Proyecto calculadora-llm</p>
         </footer>
     </div>
 
