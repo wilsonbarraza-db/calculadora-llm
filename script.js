@@ -23,14 +23,16 @@ let loading = false;
 let sortBy = 'name';
 let sortDir = 1;
 let contextMap = {};
+let sourceUsed = 'local';
 
 const SOURCES = {
-    openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/models' },
-    openai: { label: 'OpenAI', url: 'https://api.openai.com/v1/models' },
-    anthropic: { label: 'Anthropic', url: 'https://api.anthropic.com/v1/messages' },
-    google: { label: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta/models' },
-    mistral: { label: 'Mistral', url: 'https://api.mistral.ai/v1/models' },
-    deepseek: { label: 'DeepSeek', url: 'https://api.deepseek.com/v1/models' },
+    openrouter: { label: 'OpenRouter', live: true },
+    openai: { label: 'OpenAI', live: false },
+    anthropic: { label: 'Anthropic', live: false },
+    google: { label: 'Google', live: false },
+    mistral: { label: 'Mistral', live: false },
+    deepseek: { label: 'DeepSeek', live: false },
+    local: { label: 'Datos locales', live: false },
 };
 
 function formatCurrency(amount) {
@@ -48,7 +50,7 @@ function sortModels(list) {
     const key = sortBy;
     const dir = sortDir;
     return [...list].sort((a, b) => {
-        let av = key === 'input' ? a.inputPerM : key === 'output' ? a.outputPerM : key === 'total' ? (a.inputPerM + a.outputPerM) : (a[key] || '').toString().toLowerCase();
+        let av = key === 'input' ? a.inputPerM : key === 'output' ? b.outputPerM : key === 'total' ? (a.inputPerM + a.outputPerM) : (a[key] || '').toString().toLowerCase();
         let bv = key === 'input' ? b.inputPerM : key === 'output' ? b.outputPerM : key === 'total' ? (b.inputPerM + b.outputPerM) : (b[key] || '').toString().toLowerCase();
         if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
         return av.localeCompare(bv) * dir;
@@ -170,223 +172,103 @@ async function fetchOpenRouter() {
     const res = await fetch('https://openrouter.ai/api/v1/models');
     if (!res.ok) throw new Error('OpenRouter error');
     const data = await res.json();
-    return data.data || [];
-}
-
-async function fetchOpenAI() {
-    const res = await fetch('https://api.openai.com/v1/models');
-    if (!res.ok) throw new Error('OpenAI error');
-    const data = await res.json();
-    // OpenAI no expone precios en /v1/models, usamos fallback + info pública
-    const pricingMap = {
-        'gpt-4o': { i: 2.5, o: 10 },
-        'gpt-4o-mini': { i: 0.15, o: 0.6 },
-        'gpt-4-turbo': { i: 10, o: 30 },
-        'gpt-4': { i: 30, o: 60 },
-        'gpt-3.5-turbo': { i: 0.5, o: 1.5 },
-    };
-    return (data.data || []).map(m => {
-        const id = (m.id || '').toLowerCase();
-        const found = Object.keys(pricingMap).find(k => id.includes(k));
-        const p = found ? pricingMap[found] : { i: 0, o: 0 };
-        return {
-            id: m.id,
-            name: m.id,
-            provider: 'OpenAI',
-            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
-            inputPerM: p.i,
-            outputPerM: p.o,
-            note: 'Precios desde OpenAI pricing público / endpoint sin pricing preciso',
-            context_length: null,
-        };
-    });
-}
-
-async function fetchAnthropic() {
-    // Anthropic no expone lista pública de modelos por API sin auth; usamos catálogo público conocido
-    const models = [
-        { id: 'claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', inputPerM: 3, outputPerM: 15 },
-        { id: 'claude-3.5-haiku', name: 'Claude 3.5 Haiku', inputPerM: 0.8, outputPerM: 4 },
-        { id: 'claude-3-opus', name: 'Claude 3 Opus', inputPerM: 15, outputPerM: 75 },
-        { id: 'claude-3-sonnet', name: 'Claude 3 Sonnet', inputPerM: 3, outputPerM: 15 },
-        { id: 'claude-3-haiku', name: 'Claude 3 Haiku', inputPerM: 0.25, outputPerM: 1.25 },
-    ];
-    return models.map(m => ({ ...m, provider: 'Anthropic', type: 'paid', note: 'Precios desde publicados Anthropic' }));
-}
-
-async function fetchGoogle() {
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyCzqD7xYDXUHU');
-    if (!res.ok) throw new Error('Google AI error');
-    const data = await res.json();
-    const pricingMap = {
-        'gemini-2.0-flash': { i: 0.10, o: 0.40 },
-        'gemini-1.5-flash': { i: 0.35, o: 1.05 },
-        'gemini-1.5-pro': { i: 1.25, o: 5.00 },
-        'gemini-1.0-pro': { i: 1.25, o: 5.00 },
-    };
     const out = [];
-    for (const m of (data.models || [])) {
-        const name = (m.name || '').replace('models/', '').toLowerCase();
-        const found = Object.keys(pricingMap).find(k => name.includes(k));
-        const p = found ? pricingMap[found] : { i: 0, o: 0 };
+    for (const r of (data.data || [])) {
+        const pricing = r.pricing || {};
+        const input = Number(pricing.prompt);
+        const output = Number(pricing.completion);
         out.push({
-            id: m.name,
-            name: m.name.replace('models/', ''),
-            provider: 'Google',
-            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
-            inputPerM: p.i,
-            outputPerM: p.o,
-            note: found ? 'Precios desde Google AI pricing público' : 'Gratis o precio no listado',
-            context_length: m.input_token_limit || null,
+            id: r.id,
+            name: r.name,
+            provider: (r.id || '').split('/')[0] || 'OpenRouter',
+            type: Number.isFinite(input) && Number.isFinite(output) && input === 0 && output === 0 ? 'free' : 'paid',
+            inputPerM: Number.isFinite(input) ? Number((input * 1000000).toFixed(4)) : 0,
+            outputPerM: Number.isFinite(output) ? Number((output * 1000000).toFixed(4)) : 0,
+            note: `OpenRouter · ${r.id}`,
+            context_length: r.context_length || null,
         });
     }
     return out;
 }
 
-async function fetchMistral() {
-    const res = await fetch('https://api.mistral.ai/v1/models');
-    if (!res.ok) throw new Error('Mistral error');
-    const data = await res.json();
-    const pricingMap = {
-        'mistral-large': { i: 2, o: 6 },
-        'mistral-medium': { i: 1.0, o: 3 },
-        'mixtral-8x7b': { i: 0.26, o: 0.78 },
-        'open-mistral-7b': { i: 0, o: 0 },
-    };
-    return (data.data || []).map(m => {
-        const id = (m.id || '').toLowerCase();
-        const found = Object.keys(pricingMap).find(k => id.includes(k));
-        const p = found ? pricingMap[found] : { i: 0, o: 0 };
-        return {
-            id: m.id,
-            name: m.id,
-            provider: 'Mistral AI',
-            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
-            inputPerM: p.i,
-            outputPerM: p.o,
-            note: found ? 'Precios desde Mistral pricing público' : 'Precio no listado en API',
-            context_length: null,
-        };
-    });
-}
-
-async function fetchDeepSeek() {
-    const res = await fetch('https://api.deepseek.com/v1/models');
-    if (!res.ok) throw new Error('DeepSeek error');
-    const data = await res.json();
-    const pricingMap = {
-        'deepseek-chat': { i: 0.27, o: 1.10 },
-        'deepseek-reasoner': { i: 0.55, o: 2.19 },
-    };
-    return (data.data || []).map(m => {
-        const id = (m.id || '').toLowerCase();
-        const found = Object.keys(pricingMap).find(k => id.includes(k));
-        const p = found ? pricingMap[found] : { i: 0, o: 0 };
-        return {
-            id: m.id,
-            name: m.id,
-            provider: 'DeepSeek',
-            type: (p.i === 0 && p.o === 0) ? 'free' : 'paid',
-            inputPerM: p.i,
-            outputPerM: p.o,
-            note: found ? 'Precios desde DeepSeek pricing público' : 'Precio no listado en API',
-            context_length: null,
-        };
-    });
+function staticCatalog() {
+    return [
+        { id: 'gpt-4o', name: 'GPT-4o', provider: 'OpenAI', type: 'paid', inputPerM: 2.5, outputPerM: 10, note: 'Precio público OpenAI' },
+        { id: 'gpt-4o-mini', name: 'GPT-4o mini', provider: 'OpenAI', type: 'paid', inputPerM: 0.15, outputPerM: 0.6, note: 'Precio público OpenAI' },
+        { id: 'gpt-4-turbo', name: 'GPT-4 Turbo', provider: 'OpenAI', type: 'paid', inputPerM: 10, outputPerM: 30, note: 'Precio público OpenAI' },
+        { id: 'gpt-4', name: 'GPT-4', provider: 'OpenAI', type: 'paid', inputPerM: 30, outputPerM: 60, note: 'Precio público OpenAI' },
+        { id: 'gpt-3.5-turbo', name: 'GPT-3.5 Turbo', provider: 'OpenAI', type: 'paid', inputPerM: 0.5, outputPerM: 1.5, note: 'Precio público OpenAI' },
+        { id: 'claude-3.5-sonnet', name: 'Claude 3.5 Sonnet', provider: 'Anthropic', type: 'paid', inputPerM: 3, outputPerM: 15, note: 'Precio público Anthropic' },
+        { id: 'claude-3.5-haiku', name: 'Claude 3.5 Haiku', provider: 'Anthropic', type: 'paid', inputPerM: 0.8, outputPerM: 4, note: 'Precio público Anthropic' },
+        { id: 'claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic', type: 'paid', inputPerM: 15, outputPerM: 75, note: 'Precio público Anthropic' },
+        { id: 'claude-3-sonnet', name: 'Claude 3 Sonnet', provider: 'Anthropic', type: 'paid', inputPerM: 3, outputPerM: 15, note: 'Precio público Anthropic' },
+        { id: 'claude-3-haiku', name: 'Claude 3 Haiku', provider: 'Anthropic', type: 'paid', inputPerM: 0.25, outputPerM: 1.25, note: 'Precio público Anthropic' },
+        { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', provider: 'Google', type: 'free', inputPerM: 0.10, outputPerM: 0.40, note: 'Precio público Google AI' },
+        { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', provider: 'Google', type: 'free', inputPerM: 0.35, outputPerM: 1.05, note: 'Precio público Google AI' },
+        { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', provider: 'Google', type: 'paid', inputPerM: 1.25, outputPerM: 5, note: 'Precio público Google AI' },
+        { id: 'gemini-1.0-pro', name: 'Gemini 1.0 Pro', provider: 'Google', type: 'paid', inputPerM: 1.25, outputPerM: 5, note: 'Precio público Google AI' },
+        { id: 'mistral-large', name: 'Mistral Large', provider: 'Mistral AI', type: 'paid', inputPerM: 2, outputPerM: 6, note: 'Precio público Mistral' },
+        { id: 'mistral-medium', name: 'Mistral Medium', provider: 'Mistral AI', type: 'paid', inputPerM: 1, outputPerM: 3, note: 'Precio público Mistral' },
+        { id: 'mixtral-8x7b', name: 'Mixtral 8x7B', provider: 'Mistral AI', type: 'paid', inputPerM: 0.26, outputPerM: 0.78, note: 'Precio público Mistral' },
+        { id: 'open-mistral-7b', name: 'OpenMistral 7B', provider: 'Mistral AI', type: 'free', inputPerM: 0, outputPerM: 0, note: 'Precio público Mistral' },
+        { id: 'deepseek-chat', name: 'DeepSeek Chat', provider: 'DeepSeek', type: 'paid', inputPerM: 0.27, outputPerM: 1.10, note: 'Precio público DeepSeek' },
+        { id: 'deepseek-reasoner', name: 'DeepSeek Reasoner', provider: 'DeepSeek', type: 'paid', inputPerM: 0.55, outputPerM: 2.19, note: 'Precio público DeepSeek' },
+    ];
 }
 
 const FETCHERS = {
     openrouter: fetchOpenRouter,
-    openai: fetchOpenAI,
-    anthropic: fetchAnthropic,
-    google: fetchGoogle,
-    mistral: fetchMistral,
-    deepseek: fetchDeepSeek,
+    openai: async () => staticCatalog().filter(m => m.provider === 'OpenAI'),
+    anthropic: async () => staticCatalog().filter(m => m.provider === 'Anthropic'),
+    google: async () => staticCatalog().filter(m => m.provider === 'Google'),
+    mistral: async () => staticCatalog().filter(m => m.provider === 'Mistral AI'),
+    deepseek: async () => staticCatalog().filter(m => m.provider === 'DeepSeek'),
+    local: async () => JSON.parse(JSON.stringify(LOCAL_FALLBACK)),
 };
 
 async function refreshPrices() {
     if (loading) return;
     const source = document.getElementById('sourceSelect').value;
-    if (source === 'local') {
-        models = JSON.parse(JSON.stringify(LOCAL_FALLBACK));
-        contextMap = {};
-        renderModelList();
-        renderTable();
-        renderResults();
-        document.getElementById('updateStatus').textContent = 'Datos locales cargados';
-        return;
-    }
-    const fetcher = FETCHERS[source];
-    if (!fetcher) return;
-
+    const src = SOURCES[source];
     loading = true;
     const btn = document.getElementById('refreshBtn');
     const status = document.getElementById('updateStatus');
     const icon = document.getElementById('refreshIcon');
     const textEl = document.getElementById('refreshText');
     btn.disabled = true;
-    status.textContent = `Actualizando desde ${SOURCES[source].label}...`;
+    status.textContent = `Actualizando desde ${src.label}...`;
     icon.textContent = '⏳';
 
     try {
-        const remote = await fetcher();
+        const remote = await FETCHERS[source]();
         const merged = [];
-        const map = [
-            ['gpt-4o-mini', 'gpt4o-mini'],
-            ['gpt-4o', 'gpt4o'],
-            ['gpt-4-turbo', 'gpt4-turbo'],
-            ['claude-3.5-sonnet', 'claude-35-sonnet'],
-            ['claude-3-sonnet', 'claude-35-sonnet'],
-            ['claude-3-haiku', 'claude-haiku'],
-            ['claude-3-opus', 'claude-3-opus'],
-            ['gemini-2.0-flash', 'gemini-flash'],
-            ['gemini-1.5-flash', 'gemini-15-flash'],
-            ['gemini-pro', 'gemini-pro'],
-            ['deepseek-v2.5', 'deepseek-v2'],
-            ['deepseek-v2', 'deepseek-v2'],
-            ['llama-3.1-8b', 'llama3-8b'],
-            ['llama-3.1-70b', 'llama3-70b'],
-            ['llama-3-8b', 'llama3-8b'],
-            ['llama-3-70b', 'llama3-70b'],
-            ['mixtral-8x7b', 'mistral-7b'],
-            ['qwen2-7b', 'qwen2-7b'],
-            ['qwen2.5-7b', 'qwen2-7b'],
-            ['phi-3', 'phi3-mini'],
-            ['phi3', 'phi3-mini'],
-        ];
-
         const seen = new Set();
         for (const r of remote) {
-            const key = (r.id || '').toLowerCase();
-            const name = (r.name || '').toLowerCase();
-            const found = map.find(([k]) => key.includes(k) || name.includes(k));
-            if (!found) continue;
-            const id = found[1];
-            if (seen.has(id)) continue;
-            const model = models.find(m => m.id === id);
+            const id = r.id;
+            if (!id || seen.has(id)) continue;
             merged.push({
                 id,
-                name: model ? model.name : r.name || id,
-                provider: model ? model.provider : (r.provider || (r.id || '').split('/')[0] || SOURCES[source].label),
+                name: r.name,
+                provider: r.provider,
                 type: r.type,
-                inputPerM: r.inputPerM,
-                outputPerM: r.outputPerM,
-                note: `Actualizado desde ${SOURCES[source].label}`,
+                inputPerM: Number.isFinite(r.inputPerM) ? r.inputPerM : 0,
+                outputPerM: Number.isFinite(r.outputPerM) ? r.outputPerM : 0,
+                note: r.note || `Actualizado desde ${src.label}`,
             });
             if (r.context_length) contextMap[id] = r.context_length;
             seen.add(id);
         }
-
         for (const m of models) if (!seen.has(m.id)) merged.push(m);
         models = merged;
+        sourceUsed = source;
         renderModelList();
         renderTable();
         renderResults();
-        status.textContent = `Actualizado ${new Date().toLocaleTimeString()} · ${SOURCES[source].label}`;
+        status.textContent = `Actualizado ${new Date().toLocaleTimeString()} · ${src.label}`;
         icon.textContent = '✅';
     } catch (err) {
         console.error(err);
-        status.textContent = `Error desde ${SOURCES[source].label}. Se mantienen datos locales.`;
+        status.textContent = `Error desde ${src.label}.`;
         icon.textContent = '⚠️';
     } finally {
         btn.disabled = false;
