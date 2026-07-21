@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Calculadora LLM - Costo por Tokens</title>
-    <link rel="stylesheet" href="styles.css">
+    <meta name="description" content="Compará y calculá el costo de tokens entre modelos LLM gratuitos y pagados">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧮</text></svg>">
 </head>
 <body>
     <div class="container">
@@ -13,10 +14,10 @@
             <p class="subtitle">Compará y calculá el costo de tokens entre modelos gratuitos y pagados</p>
         </header>
 
-        <div class="toolbar">
+        <div class="toolbar" role="toolbar" aria-label="Barra de herramientas">
             <div class="source-select">
                 <label for="sourceSelect">Fuente:</label>
-                <select id="sourceSelect">
+                <select id="sourceSelect" aria-label="Seleccionar fuente de datos">
                     <option value="openrouter">OpenRouter</option>
                     <option value="openai">OpenAI</option>
                     <option value="anthropic">Anthropic</option>
@@ -26,40 +27,51 @@
                     <option value="local">Solo datos locales</option>
                 </select>
             </div>
-            <button id="refreshBtn" class="btn btn-primary">
+            <div class="currency-select">
+                <label for="currencySelect">Moneda:</label>
+                <select id="currencySelect" aria-label="Seleccionar moneda">
+                    <option value="USD">USD ($)</option>
+                    <option value="CLP">CLP ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                </select>
+            </div>
+            <button id="darkModeToggle" class="btn btn-ghost btn-icon" aria-label="Cambiar modo oscuro/claro" title="Modo oscuro">
+                <span id="darkModeIcon">🌙</span>
+            </button>
+            <button id="refreshBtn" class="btn btn-primary" aria-label="Actualizar precios desde origen">
                 <span id="refreshIcon">🔄</span>
                 <span id="refreshText">Actualizar desde origen</span>
             </button>
-            <span id="updateStatus" class="status-text"></span>
+            <span id="updateStatus" class="status-text" aria-live="polite" role="status"></span>
         </div>
 
         <div class="layout">
-            <aside class="sidebar">
+            <aside class="sidebar" aria-label="Lista de modelos">
                 <div class="sidebar-header">
                     <label>Modelos</label>
-                    <input type="text" id="searchInput" placeholder="🔍 Buscar modelo..." autocomplete="off">
+                    <input type="text" id="searchInput" placeholder="🔍 Buscar modelo..." autocomplete="off" aria-label="Buscar modelos">
                 </div>
-                <div class="filter-tabs">
-                    <button class="filter-btn active" data-filter="all">Todos</button>
-                    <button class="filter-btn" data-filter="free">Gratis</button>
-                    <button class="filter-btn" data-filter="paid">Pagados</button>
+                <div class="filter-tabs" role="tablist" aria-label="Filtrar por tipo">
+                    <button class="filter-btn active" data-filter="all" role="tab" aria-selected="true">Todos</button>
+                    <button class="filter-btn" data-filter="free" role="tab" aria-selected="false">Gratis</button>
+                    <button class="filter-btn" data-filter="paid" role="tab" aria-selected="false">Pagados</button>
                 </div>
                 <div class="toolbar-row">
                     <button id="selectAllBtn" class="btn btn-ghost">Seleccionar visibles</button>
                     <button id="clearAllBtn" class="btn btn-ghost">Limpiar</button>
                 </div>
-                <div id="modelList" class="model-list"></div>
+                <div id="modelList" class="model-list" role="listbox" aria-label="Modelos disponibles" aria-multiselectable="true"></div>
                 <div class="sidebar-footer">
                     <span id="selectedCount">0 seleccionados</span>
                 </div>
             </aside>
 
-            <main class="main-content">
-                <section class="calculator-section">
+            <main class="main-content" role="main">
+                <section class="calculator-section" aria-label="Calculadora de costos">
                     <div class="input-group">
                         <label for="tokenCount">Cantidad de Tokens</label>
-                        <input type="number" id="tokenCount" placeholder="Ej: 1000000" min="0" step="1000">
-                        <div class="input-actions">
+                        <input type="number" id="tokenCount" placeholder="Ej: 1000000" min="0" step="1000" aria-label="Cantidad de tokens">
+                        <div class="input-actions" role="group" aria-label="Cantidades predefinidas">
                             <button class="btn btn-sm" data-slider="0.25">0.25M</button>
                             <button class="btn btn-sm" data-slider="1">1M</button>
                             <button class="btn btn-sm" data-slider="5">5M</button>
@@ -70,31 +82,31 @@
 
                     <div class="results-section">
                         <h3>Resultados</h3>
-                        <div id="resultsGrid" class="results-grid empty-state">
+                        <div id="resultsGrid" class="results-grid empty-state" aria-live="polite" role="region" aria-label="Resultados de costos">
                             <p>Seleccioná modelos e ingresá tokens para ver el costo</p>
                         </div>
                     </div>
                 </section>
 
-                <section class="comparison-section">
+                <section class="comparison-section" aria-label="Tabla comparativa de modelos">
                     <div class="section-header">
                         <h3>📊 Comparativa</h3>
                         <div class="table-actions">
                             <button id="sortBtn" class="btn btn-ghost">Ordenar por nombre</button>
                         </div>
                     </div>
-                    <div class="table-wrapper">
+                    <div class="table-wrapper" tabindex="0" role="region" aria-label="Tabla de modelos">
                         <table id="comparisonTable">
                             <thead>
                                 <tr>
-                                    <th class="col-check"></th>
-                                    <th class="col-name" data-sort="name">Modelo</th>
-                                    <th class="col-provider" data-sort="provider">Proveedor</th>
-                                    <th class="col-type">Tipo</th>
-                                    <th class="col-input" data-sort="input">Input / 1M</th>
-                                    <th class="col-output" data-sort="output">Output / 1M</th>
-                                    <th class="col-total" data-sort="total">Total / 1M</th>
-                                    <th class="col-ctx">Contexto</th>
+                                    <th class="col-check" scope="col"><span class="sr-only">Seleccionar</span></th>
+                                    <th class="col-name" data-sort="name" scope="col" tabindex="0" aria-sort="ascending">Modelo</th>
+                                    <th class="col-provider" data-sort="provider" scope="col" tabindex="0">Proveedor</th>
+                                    <th class="col-type" scope="col">Tipo</th>
+                                    <th class="col-input" data-sort="input" scope="col" tabindex="0">Input / 1M</th>
+                                    <th class="col-output" data-sort="output" scope="col" tabindex="0">Output / 1M</th>
+                                    <th class="col-total" data-sort="total" scope="col" tabindex="0">Total / 1M</th>
+                                    <th class="col-ctx" scope="col">Contexto</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -110,6 +122,6 @@
         </footer>
     </div>
 
-    <script src="script.js"></script>
+    <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
